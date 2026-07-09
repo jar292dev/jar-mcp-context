@@ -216,3 +216,9 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+.venv/
+
+# Local MCP context storage — only if inside the repo
+# ~/.jar-mcp-context/ is the default, but if JAR_MCP_CONTEXT_HOME points here:
+.jar-mcp-context/

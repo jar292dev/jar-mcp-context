@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>jar-mcp-context</title>
+<link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+<div id="app" x-data="app()">
+  <header>
+    <h1>jar-mcp-context</h1>
+    <div class="header-actions">
+      <button @click="toggleTheme()" x-text="theme === 'dark' ? '☀' : '🌙'" title="Toggle theme"></button>
+      <button @click="refreshAll()" title="Refresh">↻</button>
+    </div>
+  </header>
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="sidebar-section">
+        <label>Project</label>
+        <select :value="project" @change="onProjectChange($event.target.value)" x-ref="projectSelect">
+          <template x-for="p in projects" :key="p.name">
+            <option x-bind:value="p.name" x-text="p.name"></option>
+          </template>
+        </select>
+      </div>
+      <div class="sidebar-section">
+        <label>Categories</label>
+        <nav class="categories">
+          <template x-for="cat in categories" :key="cat.key">
+            <a class="category-item"
+               :class="{ active: category === cat.key }"
+               :href="cat.key === 'all' ? `/projects/${project}/all` : `/projects/${project}/${cat.key}`"
+               @click="navigateTo($event)">
+              <span class="cat-name" x-text="cat.label"></span>
+              <span class="cat-count" x-text="cat.count"></span>
+            </a>
+          </template>
+        </nav>
+      </div>
+      <div class="sidebar-section">
+        <a class="btn-new" :href="`/projects/${project}/new`" @click="navigateTo($event)">+ New entry</a>
+      </div>
+    </aside>
+
+    <main class="main">
+      <!-- Breadcrumbs -->
+      <nav class="breadcrumbs">
+        <template x-for="(crumb, i) in breadcrumbs" :key="i">
+          <span>
+            <a x-show="crumb.href" :href="crumb.href" @click="navigateTo($event)" x-text="crumb.label"></a>
+            <span x-show="!crumb.href" x-text="crumb.label" class="crumb-current"></span>
+            <span class="crumb-sep" x-show="i < breadcrumbs.length - 1">/</span>
+          </span>
+        </template>
+      </nav>
+
+      <!-- View: List -->
+      <div x-show="view === 'list'" x-cloak class="view-container jc-view-list">
+          <div class="toolbar">
+            <input type="search" :value="search" @input.debounce="onSearchInput($event.target.value)" placeholder="Search...">
+            <input type="text" :value="tagsFilter" @input.debounce="onTagsInput($event.target.value)" placeholder="Tags">
+            <select :value="sort" @change="onSortChange($event.target.value)">
+              <option value="updated_at">Updated</option>
+              <option value="created_at">Created</option>
+              <option value="title">Title</option>
+              <option value="id">ID</option>
+            </select>
+            <select :value="order" @change="onOrderChange($event.target.value)">
+              <option value="desc">Desc</option>
+              <option value="asc">Asc</option>
+            </select>
+            <span class="page-info" x-show="total > 0" x-text="`Page ${page}/${totalPages} (${total})`"></span>
+          </div>
+          <template x-if="loading">
+            <div class="loading">Loading...</div>
+          </template>
+          <template x-if="!loading && entries.length === 0">
+            <div class="empty" x-text="search || tagsFilter ? 'No matches.' : 'This category is empty.'"></div>
+          </template>
+          <template x-if="!loading && entries.length > 0">
+            <table class="entry-table">
+              <thead><tr><th>ID</th><th>Title</th><th>Category</th><th>Tags</th><th>Status</th><th>Updated</th></tr></thead>
+              <tbody>
+                  <template x-for="e in entries" :key="e.id">
+                    <tr :data-href="`/projects/${project}/${e.category}/${e.id}`" @click="navigateTo($event)" :class="{ selected: entryId === e.id }">
+                      <td x-text="e.id"></td>
+                      <td x-text="e.title"></td>
+                      <td><span class="cat-name" x-text="e.category"></span></td>
+                      <td><template x-for="t in (e.tags||[])"><span class="tag" x-text="t"></span></template></td>
+                    <td><span class="status-badge" :class="e.status" x-text="e.status||'—'"></span></td>
+                    <td x-text="friendlyDate(e.updated_at)"></td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </template>
+          <div class="pagination" x-show="totalPages > 1">
+            <button @click="goPage(page-1)" :disabled="page<=1">← Prev</button>
+            <template x-for="p in pageNumbers" :key="p">
+              <button :class="{ active: p === page }" @click="goPage(p)" x-text="p"></button>
+            </template>
+            <button @click="goPage(page+1)" :disabled="page>=totalPages">Next →</button>
+          </div>
+        </div>
+
+      <!-- View: Detail -->
+      <div x-show="view === 'detail' && selectedEntry" x-cloak class="view-container jc-view-detail">
+          <div class="detail-header">
+            <h2 x-text="selectedEntry?.title"></h2>
+            <div class="detail-actions">
+              <a :href="`/projects/${project}/${selectedEntry?.category}/${selectedEntry?.id}/edit`" @click="navigateTo($event)">✎ Edit</a>
+              <button class="btn-danger" @click="confirmDelete()">🗑</button>
+            </div>
+          </div>
+          <div class="detail-meta">
+            <template x-for="t in (selectedEntry?.tags||[])"><span class="tag" x-text="t"></span></template>
+            <span x-show="selectedEntry?.status" class="status-badge" :class="selectedEntry?.status" x-text="selectedEntry?.status"></span>
+            <span x-show="selectedEntry?.file_ref" class="file-ref">ref: <code x-text="selectedEntry?.file_ref"></code></span>
+          </div>
+          <div class="detail-body" x-html="renderMarkdown(selectedEntry?.content || '')">          </div>
+        </div>
+
+      <!-- View: Edit / Create -->
+      <div x-show="view === 'edit' || view === 'create'" x-cloak class="view-container jc-view-edit">
+          <h2 x-text="view === 'create' ? 'New entry' : 'Edit entry'"></h2>
+          <label>ID <input type="text" x-model="editForm.id" :disabled="view === 'edit'"></label>
+          <label>Title <input type="text" x-model="editForm.title"></label>
+          <label>Category
+            <select x-model="editForm.category" :disabled="view === 'edit'">
+              <template x-for="cat in categoryKeys" :key="cat">
+                <option x-bind:value="cat" x-text="cat"></option>
+              </template>
+            </select>
+          </label>
+          <label>Tags <input type="text" x-model="editForm.tags" placeholder="comma,separated"></label>
+          <label>Description <input type="text" x-model="editForm.description"></label>
+          <label>Status
+            <select x-model="editForm.status">
+              <option value="">—</option>
+              <option value="open">open</option>
+              <option value="done">done</option>
+              <option value="blocked">blocked</option>
+            </select>
+          </label>
+          <label x-show="editForm.category === 'refs'">
+            File ref <input type="text" x-model="editForm.file_ref" placeholder="/abs/path/to/file.md">
+          </label>
+          <label x-show="editForm.category !== 'refs'" class="content-label">
+            Content
+            <textarea x-model="editForm.content" rows="12"></textarea>
+          </label>
+          <div class="editor-actions">
+            <a class="btn-cancel" :href="`/projects/${project}/${category || 'all'}`" @click="navigateTo($event)">Cancel</a>
+            <button class="btn-save" @click="saveEntry()" :disabled="saving" x-text="saving ? 'Saving...' : 'Save'"></button>
+          </div>
+          <div class="toast-error" x-show="error" x-text="error"></div>
+        </div>
+
+      <!-- Delete confirmation modal -->
+      <div class="modal-overlay" x-show="deleteTarget" @click.self="deleteTarget=null">
+        <div class="modal">
+          <p>Delete entry <strong x-text="deleteTarget"></strong>? This cannot be undone.</p>
+          <div class="modal-actions">
+            <button class="btn-danger" @click="doDelete()">Delete</button>
+            <button @click="deleteTarget=null">Cancel</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="toast" x-show="toast" x-text="toast"></div>
+    </main>
+  </div>
+</div>
+<script src="https://unpkg.com/alpinejs@3.14.8/dist/cdn.min.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

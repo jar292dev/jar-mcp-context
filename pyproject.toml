@@ -1,0 +1,25 @@
+[project]
+name = "jar-mcp-context"
+version = "0.1.0"
+description = "MCP server for managing ephemeral agent context with namespaced persistence"
+requires-python = ">=3.10"
+dependencies = [
+    "mcp[cli]>=1.0,<2.0",
+    "pydantic-settings>=2.0",
+    "pydantic>=2.0",
+    "pyyaml>=6.0",
+    "portalocker>=2.7",
+]
+
+[project.scripts]
+jar-mcp-context = "jar_mcp_context.__main__:main"
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "httpx>=0.27"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
